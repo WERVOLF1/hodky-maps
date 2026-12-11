@@ -1,0 +1,46 @@
+name: build-maps
+# Weekly + manual: OSM roads/places for regions.json -> release "data" (whole regions) + branch "tiles" (0.25 deg tiles)
+on:
+  workflow_dispatch:
+  schedule: [{cron: "17 3 * * 1"}]
+permissions: {contents: write}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y osmium-tool && pip install osmium
+      - run: wget -q -O ua.osm.pbf https://download.geofabrik.de/europe/ukraine-latest.osm.pbf
+      - name: Regions
+        run: |
+          mkdir -p out
+          python3 - <<'PY'
+          import json, subprocess, os, datetime
+          regs = json.load(open("regions.json")); idx = []
+          for r in regs:
+              import math
+              w, so, e, n = r["bbox"]  # expand to 0.25 grid
+              b = ",".join(map(str, [math.floor(w*4)/4, math.floor(so*4)/4, math.ceil(e*4)/4, math.ceil(n*4)/4])); f = r["id"]
+              subprocess.run(["osmium", "extract", "-b", b, "ua.osm.pbf", "-o", f + ".pbf", "--overwrite"], check=True)
+              subprocess.run(["osmium", "tags-filter", f + ".pbf",
+                  "w/highway=motorway,trunk,primary,secondary,tertiary,motorway_link,trunk_link,primary_link,secondary_link,tertiary_link,unclassified,residential,living_street,track",
+                  "n/place=city,town,village,hamlet", "-o", f + "_f.pbf", "--overwrite"], check=True)
+              subprocess.run(["python3", "build.py", f + "_f.pbf", f], check=True)
+              idx.append({**r, "date": datetime.date.today().isoformat(),
+                  "roads": f + "_roads.txt.gz", "places": f + "_places.txt.gz",
+                  "bytes": os.path.getsize("out/" + f + "_roads.txt.gz") + os.path.getsize("out/" + f + "_places.txt.gz")})
+          json.dump(idx, open("out/index.json", "w"), ensure_ascii=False)
+          subprocess.run(["python3", "tiles.py"] + [r["id"] for r in regs], check=True)
+          PY
+      - name: Publish
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          gh release view data >/dev/null 2>&1 || gh release create data -t "Дані карт (OpenStreetMap)" -n "Дороги й назви для режиму штурмана. © OpenStreetMap contributors, ODbL."
+          gh release upload data out/* --clobber
+      - name: Tiles branch
+        run: |
+          cd tiles
+          git init -q -b tiles
+          git config user.name "hodky-maps bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -q -m "tiles $(date +%F)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" tiles
