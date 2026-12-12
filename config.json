@@ -1,8 +1,0 @@
-{
-  "v": 1,
-  "tiles": "https://raw.githubusercontent.com/WERVOLF1/hodky-maps/tiles/",
-  "upload": "",
-  "newImagery": "s2cloudless-2024",
-  "newImageryYear": 2024,
-  "weather": "https://api.open-meteo.com/v1/forecast"
-}
