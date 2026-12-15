@@ -8,9 +8,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: sudo apt-get update && sudo apt-get install -y osmium-tool && pip install osmium
-      - run: wget -q -O ua.osm.pbf https://download.geofabrik.de/europe/ukraine-latest.osm.pbf
+      - run: wget -nv --tries=5 --waitretry=60 --retry-connrefused --timeout=60 -O ua.osm.pbf https://download.geofabrik.de/europe/ukraine-latest.osm.pbf
       - name: Regions
         run: |
           mkdir -p out
